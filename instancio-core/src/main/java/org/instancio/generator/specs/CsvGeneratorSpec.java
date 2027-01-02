@@ -25,6 +25,17 @@ import java.util.function.Predicate;
 /**
  * Generator spec for producing CSV.
  *
+ * <p>By default, only values that require quoting are quoted. A value
+ * always requires quoting if it is an empty string, starts or ends with
+ * whitespace, or contains the delimiter, quote character, {@code \r},
+ * {@code \n}, or the configured line separator. Each occurrence of the
+ * quote character inside a quoted value is doubled. Supply the original
+ * values without pre-escaping them.
+ *
+ * <p>Column names follow the same rules, regardless of {@link #quoteAll()}
+ * or {@link #quoteIf(Predicate)}. A {@code null} value is always written
+ * as an empty, unquoted field.
+ *
  * @since 2.12.0
  */
 @ExperimentalApi
@@ -103,51 +114,62 @@ public interface CsvGeneratorSpec extends GeneratorSpec<String> {
     CsvGeneratorSpec noHeader();
 
     /**
-     * A string to wrap the values with, for example quotes.
-     * The default is {@code null}.
+     * Sets the quote character without changing which values are quoted.
+     * The default is a double quote ({@code '"'}).
      *
-     * @param str a string to wrap the values with.
+     * @param quoteChar the quote character, which must not be {@code \r},
+     *                  {@code \n}, or part of the delimiter
      * @return spec builder
-     * @see #wrapIf(Predicate)
-     * @since 2.12.0
+     * @see #quoteIf(Predicate)
+     * @since 6.3.0
      */
-    CsvGeneratorSpec wrapWith(String str);
+    CsvGeneratorSpec quoteChar(char quoteChar);
 
     /**
-     * A condition that must be satisfied to wrap a value.
-     * If {@link #wrapWith(String)} is specified,
-     * the default is to wrap all values.
+     * Quotes all non-null values, overriding any previous
+     * {@link #quoteIf(Predicate)}. Header names are still quoted only
+     * when required.
      *
-     * <p>For example, to specify that only strings should be wrapped:
+     * @return spec builder
+     * @since 6.3.0
+     */
+    CsvGeneratorSpec quoteAll();
+
+    /**
+     * Quotes values matching the predicate in addition to those that
+     * require quoting. The predicate receives the original generated object
+     * and is never called for null values or header names. The last call
+     * to {@link #quoteAll()} or {@code quoteIf()} takes precedence.
+     *
+     * <p>For example, to quote all strings using single quotes:
      *
      * <pre>{@code
      *   String csv = Instancio.gen().text().csv()
-     *      .column("column1", Instancio.gen().string())
-     *      .column("column2", Instancio.gen().ints())
-     *      .wrapWith("\"")
-     *      .wrapIf(value -> value instanceof String)
-     *      .get()
+     *      .column("firstName", random -> "Alice")
+     *      .column("lastName", random -> "O'Brien")
+     *      .column("quantity", random -> 3)
+     *      .rows(1)
+     *      .quoteChar('\'')
+     *      .quoteIf(value -> value instanceof String)
+     *      .get();
      *
-     *   // Sample output:
-     *   //
-     *   // column1,column2
-     *   // "KJDTJZRCYY",2454
-     *   // "LUOQGNQUUJ",9125
-     *   // "FHRFTI",6809
+     *   // firstName,lastName,quantity
+     *   // 'Alice','O''Brien',3
      * }</pre>
      *
-     * @param condition for wrapping a value
+     * @param condition predicate for quoting additional values
      * @return spec builder
-     * @see #wrapWith(String)
-     * @since 2.12.0
+     * @see #quoteChar(char)
+     * @since 6.3.0
      */
-    CsvGeneratorSpec wrapIf(Predicate<Object> condition);
+    CsvGeneratorSpec quoteIf(Predicate<Object> condition);
 
     /**
      * Specifies the delimiter used to separate values.
      * The default delimiter is a comma ({@code ','}).
      *
-     * @param delimiter the character used to separate values
+     * @param delimiter the string used to separate values, which must not
+     *                  contain the quote character
      * @return spec builder
      * @since 5.0.0
      */

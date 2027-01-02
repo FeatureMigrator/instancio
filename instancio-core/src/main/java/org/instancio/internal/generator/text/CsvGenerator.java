@@ -33,8 +33,8 @@ public class CsvGenerator extends AbstractGenerator<String> implements CsvSpec {
     private int minRows = 1;
     private int maxRows = 10;
     private boolean includeHeader = true;
-    private @Nullable String wrapWith;
-    private Predicate<Object> wrapIf = o -> true;
+    private char quoteChar = '"';
+    private Predicate<Object> quoteIf = value -> false;
     private String delimiter = ",";
     private String lineSeparator = System.lineSeparator();
     private final List<Column> columns = new ArrayList<>();
@@ -92,26 +92,33 @@ public class CsvGenerator extends AbstractGenerator<String> implements CsvSpec {
     }
 
     @Override
-    public CsvGenerator wrapWith(final String wrapWith) {
-        this.wrapWith = wrapWith;
+    public CsvGenerator quoteChar(final char quoteChar) {
+        ApiValidator.isTrue(quoteChar != '\r' && quoteChar != '\n', "quote character must not be a line break");
+        this.quoteChar = quoteChar;
         return this;
     }
 
     @Override
-    public CsvGenerator wrapIf(final Predicate<Object> wrapIf) {
-        this.wrapIf = ApiValidator.notNull(wrapIf, "wrapIf() predicate must not be null");
+    public CsvGenerator quoteAll() {
+        quoteIf = value -> true;
+        return this;
+    }
+
+    @Override
+    public CsvGenerator quoteIf(final Predicate<Object> condition) {
+        quoteIf = ApiValidator.notNull(condition, "quoteIf() predicate must not be null");
         return this;
     }
 
     @Override
     public CsvGenerator delimiter(final String delimiter) {
-        this.delimiter = delimiter;
+        this.delimiter = ApiValidator.notNull(delimiter, "delimiter must not be null");
         return this;
     }
 
     @Override
     public CsvGenerator lineSeparator(final String lineSeparator) {
-        this.lineSeparator = lineSeparator;
+        this.lineSeparator = ApiValidator.notNull(lineSeparator, "line separator must not be null");
         return this;
     }
 
@@ -124,6 +131,7 @@ public class CsvGenerator extends AbstractGenerator<String> implements CsvSpec {
     @Override
     protected String tryGenerateNonNull(final Random random) {
         ApiValidator.isTrue(!columns.isEmpty(), "at least 1 column is required to generate CSV");
+        ApiValidator.isTrue(delimiter.indexOf(quoteChar) < 0, "quote character must not be part of the delimiter");
         final int rows = random.intRange(minRows, maxRows);
         final int initialSize = rows * columns.size() * 32;
         final StringBuilder sb = new StringBuilder(initialSize);
@@ -144,29 +152,54 @@ public class CsvGenerator extends AbstractGenerator<String> implements CsvSpec {
     private void appendRow(final StringBuilder sb, final int cols, final Random random) {
         for (int c = 0; c < cols; c++) {
             final Generator<?> generator = (Generator<?>) columns.get(c).generator;
-            final Object value = generator.generate(random);
-            final boolean wrap = wrapWith != null && wrapIf.test(value);
-
-            if (wrap) {
-                sb.append(wrapWith);
-            }
-            sb.append(value);
-            if (wrap) {
-                sb.append(wrapWith);
-            }
+            appendValue(sb, generator.generate(random));
             if (c < cols - 1) {
                 sb.append(delimiter);
             }
         }
     }
 
+    private void appendValue(final StringBuilder sb, @Nullable final Object value) {
+        if (value != null) {
+            appendField(sb, value.toString(), quoteIf.test(value));
+        }
+    }
+
     private void appendHeader(final StringBuilder sb, final int cols) {
         for (int c = 0; c < cols; c++) {
-            sb.append(columns.get(c).name);
+            appendField(sb, columns.get(c).name, false);
             if (c < cols - 1) {
                 sb.append(delimiter);
             }
         }
         sb.append(lineSeparator);
+    }
+
+    private void appendField(final StringBuilder sb, final String text, final boolean forceQuote) {
+        if (!forceQuote && !requiresQuoting(text)) {
+            sb.append(text);
+            return;
+        }
+
+        sb.append(quoteChar);
+        for (int i = 0; i < text.length(); i++) {
+            final char ch = text.charAt(i);
+            if (ch == quoteChar) {
+                sb.append(quoteChar);
+            }
+            sb.append(ch);
+        }
+        sb.append(quoteChar);
+    }
+
+    private boolean requiresQuoting(final String text) {
+        return text.isEmpty()
+                || Character.isWhitespace(text.charAt(0))
+                || Character.isWhitespace(text.charAt(text.length() - 1))
+                || text.indexOf(quoteChar) >= 0
+                || text.indexOf('\r') >= 0
+                || text.indexOf('\n') >= 0
+                || (!delimiter.isEmpty() && text.contains(delimiter))
+                || (!lineSeparator.isEmpty() && text.contains(lineSeparator));
     }
 }

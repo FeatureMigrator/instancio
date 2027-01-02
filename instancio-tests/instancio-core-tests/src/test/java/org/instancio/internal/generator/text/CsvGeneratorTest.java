@@ -21,6 +21,8 @@ import org.instancio.internal.generator.InternalGeneratorContext;
 import org.instancio.settings.Settings;
 import org.instancio.support.DefaultRandom;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -54,16 +56,73 @@ class CsvGeneratorTest {
 
     @Test
     @SuppressWarnings("NullAway")
-    void validationWrapIf() {
-        assertThatThrownBy(() -> generator.wrapIf(null))
+    void validationQuoteIf() {
+        assertThatThrownBy(() -> generator.quoteIf(null))
                 .isExactlyInstanceOf(InstancioApiException.class)
-                .hasMessageContaining("wrapIf() predicate must not be null");
+                .hasMessageContaining("quoteIf() predicate must not be null");
+    }
+
+    @ValueSource(chars = {'\r', '\n'})
+    @ParameterizedTest
+    void validationQuoteChar(final char quoteChar) {
+        assertThatThrownBy(() -> generator.quoteChar(quoteChar))
+                .isExactlyInstanceOf(InstancioApiException.class)
+                .hasMessageContaining("quote character must not be a line break");
+    }
+
+    @Test
+    @SuppressWarnings("NullAway")
+    void validationSeparators() {
+        assertThatThrownBy(() -> generator.delimiter(null))
+                .isExactlyInstanceOf(InstancioApiException.class)
+                .hasMessageContaining("delimiter must not be null");
+
+        assertThatThrownBy(() -> generator.lineSeparator(null))
+                .isExactlyInstanceOf(InstancioApiException.class)
+                .hasMessageContaining("line separator must not be null");
+    }
+
+    @Test
+    void emptySeparatorsDoNotForceQuoting() {
+        final String result = generator.column("name", ignored -> "value")
+                .delimiter("")
+                .lineSeparator("")
+                .rows(1)
+                .generate(random);
+
+        assertThat(result).isEqualTo("namevalue");
+    }
+
+    @Test
+    void quoteCharInDelimiter() {
+        generator.column("name", ignored -> "value").quoteChar('|').delimiter("-|-");
+
+        assertThatThrownBy(() -> generator.generate(random))
+                .isExactlyInstanceOf(InstancioApiException.class)
+                .hasMessageContaining("quote character must not be part of the delimiter");
+
+        generator.delimiter("::").quoteChar(':');
+
+        assertThatThrownBy(() -> generator.generate(random))
+                .isExactlyInstanceOf(InstancioApiException.class)
+                .hasMessageContaining("quote character must not be part of the delimiter");
+    }
+
+    @Test
+    void quoteCharMayBeSetBeforeChangingTheDefaultDelimiter() {
+        final String result = generator.column("name", ignored -> "a,b")
+                .rows(1)
+                .quoteChar(',')
+                .delimiter(";")
+                .generate(random);
+
+        assertThat(result).isEqualTo(String.format("name%n,a,,b,"));
     }
 
     @Test
     @SuppressWarnings("NullAway")
     void validationColumns() {
-        assertThatThrownBy(() -> generator.column(null, random -> "foo"))
+        assertThatThrownBy(() -> generator.column(null, ignored -> "foo"))
                 .isExactlyInstanceOf(InstancioApiException.class)
                 .hasMessageContaining("column() name must not be null");
 

@@ -118,11 +118,11 @@ class CsvGeneratorTest {
     }
 
     @Test
-    void csv2ColsWrapWith() {
+    void csv2ColsQuoteAll() {
         final String result = Instancio.of(String.class)
                 .generate(allStrings(), gen -> gen.text().csv()
                         .rows(1)
-                        .wrapWith("\"")
+                        .quoteAll()
                         .column("col1", random -> "val1")
                         .column("col2", random -> "val2"))
                 .create();
@@ -131,17 +131,17 @@ class CsvGeneratorTest {
     }
 
     @Test
-    void csv2ColsWrapWithCondition() {
+    void csv2ColsQuoteIf() {
         final String result = Instancio.of(String.class)
                 .generate(allStrings(), gen -> gen.text().csv()
                         .rows(1)
-                        .wrapWith("\"")
-                        .wrapIf(obj -> obj instanceof String)
+                        .quoteChar('\'')
+                        .quoteIf(obj -> obj instanceof String)
                         .column("col1", random -> "val1")
                         .column("col2", random -> 123))
                 .create();
 
-        assertThat(result).isEqualTo(String.format("col1,col2%n\"val1\",123"));
+        assertThat(result).isEqualTo(String.format("col1,col2%n'val1',123"));
     }
 
     @Test

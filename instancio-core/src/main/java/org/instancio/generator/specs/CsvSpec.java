@@ -25,6 +25,21 @@ import java.util.function.Predicate;
 /**
  * Spec for generating CSV.
  *
+ * <p>For example, to quote all non-null values using double quotes:
+ *
+ * <pre>{@code
+ *   String csv = Instancio.gen().text().csv()
+ *       .column("name", random -> "Alice")
+ *       .column("quantity", random -> 3)
+ *       .rows(1)
+ *       .quoteAll()
+ *       .get();
+ *
+ *   // name,quantity
+ *   // "Alice","3"
+ * }</pre>
+ *
+ * @see CsvGeneratorSpec
  * @since 2.12.0
  */
 @ExperimentalApi
@@ -62,15 +77,27 @@ public interface CsvSpec extends CsvGeneratorSpec, ValueSpec<String> {
 
     /**
      * {@inheritDoc}
+     *
+     * @since 6.3.0
      */
     @Override
-    CsvSpec wrapWith(String wrapWith);
+    CsvSpec quoteChar(char quoteChar);
 
     /**
      * {@inheritDoc}
+     *
+     * @since 6.3.0
      */
     @Override
-    CsvSpec wrapIf(Predicate<Object> condition);
+    CsvSpec quoteAll();
+
+    /**
+     * {@inheritDoc}
+     *
+     * @since 6.3.0
+     */
+    @Override
+    CsvSpec quoteIf(Predicate<Object> condition);
 
     /**
      * {@inheritDoc}
